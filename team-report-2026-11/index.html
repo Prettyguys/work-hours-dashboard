@@ -111,6 +111,7 @@ section.on{display:block}
 
 /* ---------- Donut ---------- */
 .two-col{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:20px}
+.two-col.top{align-items:start}
 @media(max-width:900px){.two-col{grid-template-columns:1fr}}
 .donut-box{padding:18px 20px;display:flex;align-items:center;gap:22px;flex-wrap:wrap;justify-content:center}
 .donut{width:132px;height:132px;border-radius:50%;position:relative;flex-shrink:0}
@@ -362,16 +363,19 @@ footer{text-align:center;color:var(--dim);font-size:12px;margin-top:40px;padding
 }
 
 /* 每日柱状图 */
-.days{display:flex;align-items:flex-end;gap:3px;height:130px;padding-top:8px;overflow-x:auto}
-.day{flex:1;min-width:16px;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;gap:4px;position:relative}
-.day i{width:100%;background:linear-gradient(180deg,var(--accent),rgba(77,208,225,.45));border-radius:3px 3px 0 0;display:block;min-height:2px;transition:height .4s ease}
+.days{position:relative;display:flex;align-items:flex-end;gap:2px;height:158px;padding-top:24px;overflow:hidden;border-bottom:1px solid rgba(255,255,255,.08)}
+.day{flex:1 1 0;min-width:0;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative}
+.day i{width:100%;max-width:26px;background:linear-gradient(180deg,var(--accent),rgba(77,208,225,.4));border-radius:3px 3px 0 0;display:block;min-height:2px;transition:height .4s ease}
 .day.wk i{background:linear-gradient(180deg,#5A6873,rgba(90,104,115,.4))}
 .day.hol i{background:linear-gradient(180deg,var(--purple),rgba(171,125,246,.4))}
 .day em{font-size:9px;color:var(--dim);font-style:normal}
-.day u{position:absolute;top:-16px;font-size:10px;color:var(--text);text-decoration:none;opacity:0;transition:.15s;white-space:nowrap}
+.day u{position:absolute;bottom:calc(100% + 3px);font-size:10px;color:var(--text);text-decoration:none;opacity:0;transition:.15s;white-space:nowrap;background:rgba(15,20,24,.85);border:1px solid var(--border);padding:1px 6px;border-radius:4px;pointer-events:none;z-index:3}
 .day:hover u{opacity:1}
-.xaxis{display:flex;gap:3px;margin-top:6px}
-.xaxis div{flex:1;min-width:16px;text-align:center;font-size:9px;color:var(--dim)}
+.day.peak i{background:linear-gradient(180deg,#8BE9F5,rgba(77,208,225,.55))}
+.avgline{position:absolute;left:0;right:0;border-top:1px dashed rgba(255,255,255,.22);pointer-events:none;z-index:2}
+.avgline span{position:absolute;right:2px;top:-14px;font-size:9px;color:var(--dim);background:rgba(36,43,48,.92);padding:0 4px;border-radius:3px;white-space:nowrap}
+.xaxis{display:flex;gap:2px;margin-top:6px;padding-top:5px}
+.xaxis div{flex:1 1 0;min-width:0;text-align:center;font-size:9px;color:var(--dim);overflow:hidden}
 
 /* 热力矩阵 */
 .heat-wrap{overflow-x:auto;padding-bottom:6px}
@@ -654,10 +658,10 @@ table.fl .ds{color:var(--dim);line-height:1.55;max-width:520px}
       <table class="etable" id="effTable"></table>
     </div>
 
-    <div class="two-col">
+    <div class="two-col top">
       <div class="card stack-box">
         <div class="sb-title">本月每日工时趋势</div>
-        <div class="sb-sub">柱下标记为该日团队总工时 · 紫柱为周末</div>
+        <div class="sb-sub" id="hrDaysSub">每日团队总工时 · 灰柱为周末 · 鼠标悬停看当日数值</div>
         <div class="days" id="hrDays"></div>
         <div class="xaxis" id="hrAxis"></div>
       </div>
@@ -1193,11 +1197,45 @@ document.getElementById('hrDays').innerHTML = dateList.map(d=>{
   return `<div class="day ${cls}" title="${d} · ${v}h">
     <u>${dd}日 ${v}h</u><i style="height:${(v/MAXD*100).toFixed(1)}%"></i></div>`;
 }).join('');
+(function(){
+  const vals = dateList.map(d=>DMAP[d]||0);
+  const peakV = Math.max(...vals);
+  const peakD = dateList[vals.indexOf(peakV)];
+  const wdVals = dateList.filter(d=>WD.has(d)).map(d=>DMAP[d]||0);
+  const avg = wdVals.length ? (wdVals.reduce((a,b)=>a+b,0)/wdVals.length) : 0;
+  const pd = dateList.find(d=>DMAP[d]===peakV);
+  const node = document.querySelector('#hrDays .day[title="'+pd+' · '+peakV+'h"]');
+  if(node) node.classList.add('peak');
+  if (avg > 0){
+    const ln = document.createElement('div');
+    ln.className = 'avgline';
+    ln.style.bottom = (avg / MAXD * 134).toFixed(1) + 'px';
+    ln.title = '工作日日均 ' + avg.toFixed(1) + 'h';
+    document.getElementById('hrDays').appendChild(ln);
+  }
+  document.getElementById('hrDaysSub').textContent =
+    '每日团队总工时 · 灰柱为周末 · 峰值 ' + peakV + 'h（' + (+peakD.slice(5,7)) + '/' + (+peakD.slice(8)) + '）· 工作日日均 ' + avg.toFixed(1) + 'h';
+})();
 document.getElementById('hrAxis').innerHTML = dateList.map(d=>{
   const dw = new Date(d).getDay();
   const isWk = dw===0||dw===6;
   return `<div style="color:${HOL.has(d)?'var(--purple)':(isWk?'#5A6873':'')}">${+d.slice(8)}</div>`;
 }).join('');
+
+// 轴标签过密时隔一个隐藏（Tab 隐藏时 clientWidth 为 0，需切回时重算）
+function thinAxis(){
+  const ax = document.getElementById('hrAxis');
+  if (!ax || !ax.children.length) return;
+  Array.prototype.forEach.call(ax.children, function(el){ el.style.visibility = ''; });
+  const per = ax.clientWidth / ax.children.length;
+  if (per > 0 && per < 15)
+    Array.prototype.forEach.call(ax.children, function(el, i){ if (i % 2) el.style.visibility = 'hidden'; });
+}
+thinAxis();
+document.addEventListener('click', function(e){
+  if (e.target && e.target.closest && e.target.closest('.tab[data-t="hr"]')) setTimeout(thinAxis, 80);
+});
+window.addEventListener('resize', function(){ setTimeout(thinAxis, 120); });
 
 /* --- 月度趋势 --- */
 const MAXT = Math.max(...H.trend.map(t=>t.hours));
